@@ -1,0 +1,910 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>救護密錄器時間自動對齊換算器</title>
+    <style>
+        :root {
+            --primary: #1e3a8a;
+            --primary-hover: #1e40af;
+            --bg: #f8fafc;
+            --card: #ffffff;
+            --border: #e2e8f0;
+            --text: #1e293b;
+            --accent: #0284c7;
+            --input-bg: #ffffff;
+            --card-sub: #f1f5f9;
+            --warn: #b45309;
+        }
+
+        [data-theme="dark"] {
+            --primary: #3b82f6;
+            --primary-hover: #2563eb;
+            --bg: #0f172a;
+            --card: #1e293b;
+            --border: #334155;
+            --text: #f8fafc;
+            --accent: #38bdf8;
+            --input-bg: #0f172a;
+            --card-sub: #0f172a;
+            --warn: #fbbf24;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0;
+            padding: 16px;
+            display: flex;
+            justify-content: center;
+            transition: background-color 0.2s, color 0.2s;
+        }
+
+        .container {
+            max-width: 1180px;
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        .two-col {
+            display: grid;
+            grid-template-columns: 1fr 1.35fr;
+            gap: 16px;
+            align-items: start;
+        }
+
+        @media (max-width: 860px) {
+            .two-col { grid-template-columns: 1fr; }
+        }
+
+        .header-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .card {
+            background: var(--card);
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);
+            border: 1px solid var(--border);
+        }
+
+        .card-title-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 10px;
+        }
+
+        .card-title {
+            font-size: 1.1rem;
+            font-weight: 700;
+            color: var(--primary);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .btn-info {
+            background: var(--card-sub);
+            color: var(--text);
+            border: 1px solid var(--border);
+            padding: 5px 10px;
+            font-size: 0.75rem;
+            border-radius: 14px;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+
+        .desc {
+            font-size: 0.85rem;
+            opacity: 0.75;
+            margin: 0 0 16px 0;
+            line-height: 1.55;
+            padding: 10px 12px;
+            background: var(--card-sub);
+            border-radius: 8px;
+            border: 1px solid var(--border);
+        }
+
+        .warn-note {
+            font-size: 0.78rem;
+            color: var(--warn);
+            margin: 10px 0 0 0;
+            line-height: 1.5;
+        }
+
+        .setup-row {
+            display: grid;
+            grid-template-columns: 1.4fr 1.2fr auto;
+            gap: 10px;
+            align-items: center;
+            padding: 10px 12px;
+            background: var(--card-sub);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            margin-bottom: 10px;
+        }
+
+        @media (max-width: 640px) {
+            .setup-row { grid-template-columns: 1fr; }
+        }
+
+        label {
+            font-size: 0.75rem;
+            font-weight: 600;
+            opacity: 0.8;
+            display: block;
+            margin-bottom: 4px;
+        }
+
+        input, select {
+            width: 100%;
+            padding: 8px 10px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            font-size: 0.95rem;
+            box-sizing: border-box;
+            background-color: var(--input-bg);
+            color: var(--text);
+        }
+
+        input:focus, select:focus {
+            outline: 2px solid var(--accent);
+            border-color: transparent;
+        }
+
+        input.time-mask {
+            font-family: "SF Mono", Menlo, Consolas, monospace;
+            letter-spacing: 1px;
+        }
+
+        .badge {
+            display: inline-block;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            text-align: center;
+        }
+
+        .badge-base { background: #dbeafe; color: #1e40af; }
+        .badge-ahead { background: #dcfce7; color: #166534; }
+        .badge-behind { background: #fee2e2; color: #991b1b; }
+        .badge-warn { background: #fef3c7; color: #92400e; }
+
+        [data-theme="dark"] .badge-base { background: #1e3a8a; color: #93c5fd; }
+        [data-theme="dark"] .badge-ahead { background: #14532d; color: #86efac; }
+        [data-theme="dark"] .badge-behind { background: #7f1d1d; color: #fca5a5; }
+        [data-theme="dark"] .badge-warn { background: #78350f; color: #fde68a; }
+
+        button {
+            cursor: pointer;
+            border: none;
+            border-radius: 6px;
+            font-weight: 500;
+            transition: background 0.2s, color 0.2s, opacity 0.2s;
+        }
+        button:active { opacity: 0.8; }
+
+        .btn-theme {
+            background: var(--card);
+            color: var(--text);
+            border: 1px solid var(--border);
+            padding: 6px 12px;
+            font-size: 0.85rem;
+        }
+
+        .btn-add { background: var(--primary); color: white; padding: 8px 14px; font-size: 0.85rem; }
+        .btn-del { background: #ef4444; color: white; padding: 6px 10px; font-size: 0.8rem; }
+        .btn-base { background: none; border: none; color: var(--accent); font-size: 0.8rem; cursor: pointer; text-decoration: underline; padding: 0; }
+        .btn-secondary { background: var(--card-sub); color: var(--text); border: 1px solid var(--border); padding: 7px 12px; font-size: 0.8rem; }
+
+        .btn-row {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+
+        .lookup-box {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            margin-bottom: 16px;
+        }
+
+        @media (max-width: 500px) {
+            .lookup-box { grid-template-columns: 1fr; }
+        }
+
+        .result-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+            gap: 10px;
+        }
+
+        .result-card {
+            background: var(--card-sub);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 12px 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .result-card.active {
+            border: 2px solid var(--accent);
+            background: rgba(2, 132, 199, 0.05);
+        }
+
+        .result-name {
+            font-size: 0.9rem;
+            font-weight: 600;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .result-time {
+            font-family: "SF Mono", Menlo, Consolas, monospace;
+            font-size: 1.4rem;
+            font-weight: 700;
+            color: var(--accent);
+            cursor: pointer;
+        }
+        .result-time:hover { text-decoration: underline; }
+
+        .result-diff {
+            font-size: 0.75rem;
+            opacity: 0.75;
+        }
+
+        .table-wrap {
+            overflow-x: auto;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+        }
+
+        table.matrix-table {
+            border-collapse: collapse;
+            width: 100%;
+            font-size: 0.85rem;
+            min-width: 480px;
+        }
+
+        .matrix-table th, .matrix-table td {
+            padding: 8px 8px;
+            border-bottom: 1px solid var(--border);
+            text-align: left;
+            vertical-align: middle;
+        }
+
+        .matrix-table th {
+            background: var(--card-sub);
+            font-size: 0.78rem;
+            opacity: 0.9;
+            white-space: nowrap;
+        }
+
+        .matrix-table tbody tr:last-child td { border-bottom: none; }
+
+        .matrix-table input[type="text"] {
+            min-width: 100px;
+        }
+
+        .matrix-table td:first-child input {
+            min-width: 150px;
+        }
+
+        .log-empty {
+            opacity: 0.6;
+            font-size: 0.85rem;
+            padding: 16px;
+            text-align: center;
+        }
+
+        .toast {
+            position: fixed;
+            bottom: 24px;
+            left: 50%;
+            transform: translateX(-50%) translateY(10px);
+            background: var(--primary);
+            color: #fff;
+            padding: 9px 18px;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            opacity: 0;
+            transition: opacity 0.2s, transform 0.2s;
+            pointer-events: none;
+            z-index: 999;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        }
+        .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+        .file-btn {
+            display: inline-flex;
+            align-items: center;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+
+    <!-- 卡片：換算查詢（放最上面，最常用） -->
+    <div class="card">
+        <div class="card-title-row">
+            <div class="card-title">🔍 步驟 3．換算查詢</div>
+            <div style="display:flex; gap:8px; align-items:center;">
+                <button class="btn-info" onclick="toggleDesc('desc-query')" id="btn-desc-query">說明 ▾</button>
+                <button id="theme-btn" class="btn-theme" onclick="cycleTheme()">🌐 自動</button>
+            </div>
+        </div>
+        <p class="desc" id="desc-query" style="display:none;">看影片時，選擇你目前正看的鏡頭並輸入畫面上顯示的時間，下方會即時算出其他人對應的時間；點一下時間即可複製。若某台顯示「尚未校正」，代表它跟目前選的鏡頭之間還沒有校正事件把兩者串起來，到下方步驟 2 補一筆即可。</p>
+
+        <div class="lookup-box">
+            <div>
+                <label>選擇目前觀看的密錄器：</label>
+                <select id="query-cam-select" onchange="updateCalculations()"></select>
+            </div>
+            <div>
+                <label>該密錄器目前畫面時間（24 小時制）：</label>
+                <input type="text" inputmode="numeric" class="time-mask" id="query-time-input" placeholder="HH:MM:SS" value="120500" oninput="onTimeMaskInput(event); updateCalculations();" onblur="commitQueryTime(this)">
+            </div>
+        </div>
+
+        <label style="margin-bottom: 8px;">所有密錄器對應時間：</label>
+        <div id="result-grid" class="result-grid"></div>
+    </div>
+
+    <!-- 步驟 1 與步驟 2 並排 -->
+    <div class="two-col">
+
+        <!-- 卡片：密錄器清單與校正狀態 -->
+        <div class="card">
+            <div class="card-title-row">
+                <div class="card-title">📌 步驟 1．密錄器清單</div>
+                <button class="btn-info" onclick="toggleDesc('desc-cam')" id="btn-desc-cam">說明 ▾</button>
+            </div>
+            <p class="desc" id="desc-cam" style="display:none;">列出所有參與審核的密錄器。每台密錄器的「與基準時差」是根據右側步驟 2 的校正事件自動算出來的，不用手動填時間。若顯示「尚未連接基準機」，代表這台密錄器還沒有跟基準機（直接或間接）出現在同一個校正事件裡。</p>
+
+            <div id="camera-list"></div>
+
+            <div class="btn-row" style="margin-top: 14px;">
+                <button class="btn-add" onclick="addCamera()">+ 新增密錄器</button>
+                <button class="btn-secondary" onclick="exportSettings()">⬇️ 匯出設定</button>
+                <label class="btn-secondary file-btn">
+                    📤 匯入設定
+                    <input type="file" accept="application/json" style="display:none" onchange="importSettingsFile(this)">
+                </label>
+            </div>
+            <p class="warn-note">⚠️ 資料只留在目前分頁，重新整理會清空，開始前建議先匯出備份。</p>
+        </div>
+
+        <!-- 卡片：校正事件（可留空） -->
+        <div class="card">
+            <div class="card-title-row">
+                <div class="card-title">🔗 步驟 2．校正事件</div>
+                <button class="btn-info" onclick="toggleDesc('desc-event')" id="btn-desc-event">說明 ▾</button>
+            </div>
+            <p class="desc" id="desc-event" style="display:none;">
+                每一列代表「一個真實發生的瞬間」，欄位是各密錄器在那個瞬間畫面上顯示的時間。<b>哪台密錄器沒拍到這個瞬間，格子留空就好</b>，不用勉強填。<br><br>
+                不需要湊齊所有密錄器才能校正：例如第一列先填 A、B、C 三台同時出現的時間（D 留空）；之後再新增第二列，填上 D 和「A、B、C 之中任何一台」（哪怕只有 D 跟 B）同時出現的時間，系統就會自動把 D 透過 B 串連進整個換算網路。
+            </p>
+
+            <div id="event-table-wrap" class="table-wrap"></div>
+
+            <div class="btn-row" style="margin-top: 12px;">
+                <button class="btn-add" onclick="addEvent()">+ 新增校正事件</button>
+            </div>
+        </div>
+
+    </div>
+
+</div>
+
+<script>
+    // 密錄器清單（不再存單一 anchorTime，時間全部記錄在校正事件裡）
+    let cameras = [
+        { id: 'c1', name: '隊員 A', isBase: true },
+        { id: 'c2', name: '隊員 B', isBase: false },
+        { id: 'c3', name: '隊員 C', isBase: false },
+        { id: 'c4', name: '隊員 D', isBase: false }
+    ];
+
+    // 校正事件：每筆代表一個真實瞬間，times 只存有拍到的密錄器（沒拍到的直接不存在這個 key）
+    let events = [
+        {
+            id: 'ev1',
+            label: '到達現場瞬間（A、B、C 有拍到，D 沒拍到）',
+            times: { c1: '12:00:00', c2: '12:00:25', c3: '11:59:40' }
+        },
+        {
+            id: 'ev2',
+            label: 'D 與 B 交會瞬間（用這筆把 D 串連進來）',
+            times: { c2: '12:05:10', c4: '12:04:50' }
+        }
+    ];
+
+    let themeSetting = 'auto';
+
+    // ---------- 共用工具 ----------
+
+    function pad2(n) { return String(n).padStart(2, '0'); }
+
+    function escapeHtml(s) {
+        return String(s).replace(/[&<>"']/g, ch => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[ch]));
+    }
+
+    function timeToSeconds(t) {
+        if (!t || typeof t !== 'string') return 0;
+        const parts = t.split(':').map(Number);
+        if (parts.length < 1 || parts.some(isNaN)) return 0;
+        return (parts[0] || 0) * 3600 + (parts[1] || 0) * 60 + (parts[2] || 0);
+    }
+
+    function secondsToTime(s) {
+        s = (s % 86400 + 86400) % 86400;
+        const h = pad2(Math.floor(s / 3600));
+        const m = pad2(Math.floor((s % 3600) / 60));
+        const sec = pad2(Math.floor(s % 60));
+        return `${h}:${m}:${sec}`;
+    }
+
+    function formatMaskLive(raw) {
+        const digits = raw.replace(/\D/g, '').slice(0, 6);
+        let out = digits.slice(0, 2);
+        if (digits.length > 2) out += ':' + digits.slice(2, 4);
+        if (digits.length > 4) out += ':' + digits.slice(4, 6);
+        return out;
+    }
+
+    function normalizeTimeStr(digitsRaw) {
+        let digits = digitsRaw.replace(/\D/g, '').slice(0, 6);
+        if (digits.length === 0) return '';
+        digits = digits.padEnd(6, '0');
+        let hh = Math.min(parseInt(digits.slice(0, 2), 10) || 0, 23);
+        let mm = Math.min(parseInt(digits.slice(2, 4), 10) || 0, 59);
+        let ss = Math.min(parseInt(digits.slice(4, 6), 10) || 0, 59);
+        return `${pad2(hh)}:${pad2(mm)}:${pad2(ss)}`;
+    }
+
+    function onTimeMaskInput(e) {
+        const el = e.target;
+        el.value = formatMaskLive(el.value);
+        el.setSelectionRange(el.value.length, el.value.length);
+    }
+
+    function toggleDesc(id) {
+        const el = document.getElementById(id);
+        const btn = document.getElementById('btn-' + id);
+        if (!el) return;
+        const isHidden = !el.style.display || el.style.display === 'none';
+        el.style.display = isHidden ? 'block' : 'none';
+        if (btn) btn.textContent = isHidden ? '說明 ▴' : '說明 ▾';
+    }
+
+    function showToast(msg) {
+        let t = document.getElementById('toast');
+        if (!t) {
+            t = document.createElement('div');
+            t.id = 'toast';
+            t.className = 'toast';
+            document.body.appendChild(t);
+        }
+        t.textContent = msg;
+        t.classList.add('show');
+        clearTimeout(window._toastTimer);
+        window._toastTimer = setTimeout(() => t.classList.remove('show'), 1600);
+    }
+
+    async function copyText(text) {
+        try {
+            await navigator.clipboard.writeText(text);
+        } catch (e) {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            try { document.execCommand('copy'); } catch (e2) { /* ignore */ }
+            document.body.removeChild(ta);
+        }
+        showToast(`已複製：${text}`);
+    }
+
+    function todayStr() {
+        const d = new Date();
+        return `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}`;
+    }
+
+    function downloadBlob(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+    }
+
+    // ---------- 校正圖：把校正事件轉成密錄器之間的時差網路 ----------
+
+    function buildAdjacency() {
+        const pairSums = {};
+        events.forEach(ev => {
+            const entries = Object.entries(ev.times).filter(
+                ([camId, t]) => t && t.length > 0 && cameras.some(c => c.id === camId)
+            );
+            for (let i = 0; i < entries.length; i++) {
+                for (let j = 0; j < entries.length; j++) {
+                    if (i === j) continue;
+                    const [uId, uT] = entries[i];
+                    const [vId, vT] = entries[j];
+                    const w = timeToSeconds(vT) - timeToSeconds(uT);
+                    const key = uId + '>>' + vId;
+                    if (!pairSums[key]) pairSums[key] = { sum: 0, count: 0 };
+                    pairSums[key].sum += w;
+                    pairSums[key].count += 1;
+                }
+            }
+        });
+        const adj = {};
+        cameras.forEach(c => adj[c.id] = []);
+        Object.entries(pairSums).forEach(([key, { sum, count }]) => {
+            const [uId, vId] = key.split('>>');
+            if (!adj[uId]) adj[uId] = [];
+            adj[uId].push({ to: vId, weight: sum / count });
+        });
+        return adj;
+    }
+
+    function computeOffsetsFrom(rootId) {
+        const adj = buildAdjacency();
+        const offsets = {};
+        if (!cameras.some(c => c.id === rootId)) return offsets;
+        offsets[rootId] = 0;
+        const queue = [rootId];
+        const visited = new Set([rootId]);
+        while (queue.length) {
+            const cur = queue.shift();
+            (adj[cur] || []).forEach(edge => {
+                if (!visited.has(edge.to)) {
+                    visited.add(edge.to);
+                    offsets[edge.to] = offsets[cur] + edge.weight;
+                    queue.push(edge.to);
+                }
+            });
+        }
+        return offsets;
+    }
+
+    // ---------- 步驟一：密錄器清單 ----------
+
+    function renderCameraList() {
+        const container = document.getElementById('camera-list');
+        container.innerHTML = '';
+        const baseCam = cameras.find(c => c.isBase) || cameras[0];
+        const offsets = computeOffsetsFrom(baseCam.id);
+
+        cameras.forEach(c => {
+            const row = document.createElement('div');
+            row.className = 'setup-row';
+
+            let badgeHtml;
+            if (c.id === baseCam.id) {
+                badgeHtml = `<span class="badge badge-base">基準機 (0s)</span>`;
+            } else if (offsets[c.id] !== undefined) {
+                const diff = offsets[c.id];
+                if (diff > 0) badgeHtml = `<span class="badge badge-ahead">快 ${diff} 秒</span>`;
+                else if (diff < 0) badgeHtml = `<span class="badge badge-behind">慢 ${Math.abs(diff)} 秒</span>`;
+                else badgeHtml = `<span class="badge badge-base">同步 (0s)</span>`;
+            } else {
+                badgeHtml = `<span class="badge badge-warn">尚未連接基準機</span>`;
+            }
+
+            row.innerHTML = `
+                <div>
+                    <label>名稱：</label>
+                    <input type="text" value="${escapeHtml(c.name)}" oninput="onNameChange('${c.id}', this.value)">
+                </div>
+                <div>
+                    <label>與基準時差：</label>
+                    ${badgeHtml}
+                </div>
+                <div class="btn-group">
+                    ${c.id !== baseCam.id ? `<button onclick="setBase('${c.id}')" class="btn-base">設為基準</button>` : '<span style="font-size:0.75rem; opacity:0.6;">[基準點]</span>'}
+                    ${c.id !== baseCam.id ? `<button class="btn-del" onclick="removeCamera('${c.id}')" style="margin-left: 6px;">刪除</button>` : ''}
+                </div>
+            `;
+            container.appendChild(row);
+        });
+    }
+
+    function onNameChange(id, value) {
+        const cam = cameras.find(c => c.id === id);
+        if (cam) {
+            cam.name = value || '未命名';
+            updateSelectOptions();
+            renderEventMatrix();
+            updateCalculations();
+        }
+    }
+
+    function setBase(id) {
+        cameras.forEach(c => c.isBase = (c.id === id));
+        renderCameraList();
+        renderEventMatrix();
+        updateCalculations();
+    }
+
+    function addCamera() {
+        const nextLetter = String.fromCharCode(65 + (cameras.length % 26));
+        const defaultName = `隊員 ${nextLetter}`;
+        const name = prompt("請輸入新增人員姓名或職務：", defaultName);
+        if (name === null) return;
+
+        cameras.push({ id: 'c_' + Date.now(), name: name.trim() || defaultName, isBase: false });
+
+        renderCameraList();
+        renderEventMatrix();
+        updateSelectOptions();
+        updateCalculations();
+    }
+
+    function removeCamera(id) {
+        if (cameras.length <= 1) return alert("至少需保留一支密錄器！");
+        cameras = cameras.filter(c => c.id !== id);
+        events.forEach(ev => { delete ev.times[id]; });
+        if (!cameras.some(c => c.isBase)) cameras[0].isBase = true;
+
+        renderCameraList();
+        renderEventMatrix();
+        updateSelectOptions();
+        updateCalculations();
+    }
+
+    function updateSelectOptions() {
+        const select = document.getElementById('query-cam-select');
+        if (!select) return;
+        const curVal = select.value;
+        select.innerHTML = '';
+        cameras.forEach(c => {
+            const opt = document.createElement('option');
+            opt.value = c.id;
+            opt.textContent = c.name;
+            select.appendChild(opt);
+        });
+        if (curVal && cameras.some(c => c.id === curVal)) {
+            select.value = curVal;
+        }
+    }
+
+    function exportSettings() {
+        const data = { cameras, events };
+        downloadBlob(
+            new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
+            `密錄器校正設定_${todayStr()}.json`
+        );
+        showToast('已匯出校正設定');
+    }
+
+    function importSettingsFile(fileInput) {
+        const file = fileInput.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function (e) {
+            try {
+                const data = JSON.parse(e.target.result);
+                if (!data.cameras || !Array.isArray(data.cameras) || data.cameras.length === 0) {
+                    throw new Error('格式錯誤');
+                }
+                cameras = data.cameras.map(c => ({
+                    id: c.id || ('c_' + Date.now() + Math.random().toString(16).slice(2)),
+                    name: c.name || '未命名',
+                    isBase: !!c.isBase
+                }));
+                if (!cameras.some(c => c.isBase)) cameras[0].isBase = true;
+
+                events = Array.isArray(data.events) ? data.events.map(ev => ({
+                    id: ev.id || ('ev_' + Date.now() + Math.random().toString(16).slice(2)),
+                    label: ev.label || '校正事件',
+                    times: (ev.times && typeof ev.times === 'object') ? ev.times : {}
+                })) : [];
+
+                renderCameraList();
+                renderEventMatrix();
+                updateSelectOptions();
+                updateCalculations();
+                showToast('已匯入校正設定');
+            } catch (err) {
+                alert('匯入失敗，請確認選的是本工具匯出的設定檔（.json）');
+            }
+            fileInput.value = '';
+        };
+        reader.readAsText(file);
+    }
+
+    // ---------- 步驟二：校正事件表 ----------
+
+    function renderEventMatrix() {
+        const wrap = document.getElementById('event-table-wrap');
+        if (!wrap) return;
+
+        if (events.length === 0) {
+            wrap.innerHTML = '<div class="log-empty">尚無校正事件，請新增至少一筆（同一瞬間，兩台以上密錄器畫面顯示的時間；沒拍到的密錄器留空即可）。</div>';
+            return;
+        }
+
+        let html = '<table class="matrix-table"><thead><tr><th>校正事件說明</th>';
+        cameras.forEach(c => html += `<th>${escapeHtml(c.name)}${c.isBase ? ' ⭐' : ''}</th>`);
+        html += '<th></th></tr></thead><tbody>';
+
+        events.forEach(ev => {
+            html += `<tr><td><input type="text" value="${escapeHtml(ev.label)}" oninput="onEventLabelChange('${ev.id}', this.value)" placeholder="例：無線電呼叫瞬間"></td>`;
+            cameras.forEach(c => {
+                const val = ev.times[c.id] || '';
+                html += `<td><input type="text" inputmode="numeric" class="time-mask" placeholder="未拍到" value="${val}" oninput="onTimeMaskInput(event); onEventTimeChange('${ev.id}','${c.id}', this.value)" onblur="commitEventTime('${ev.id}','${c.id}', this)"></td>`;
+            });
+            html += `<td><button class="btn-del" onclick="removeEvent('${ev.id}')">刪除</button></td></tr>`;
+        });
+
+        html += '</tbody></table>';
+        wrap.innerHTML = html;
+    }
+
+    function onEventLabelChange(evId, value) {
+        const ev = events.find(e => e.id === evId);
+        if (ev) ev.label = value;
+    }
+
+    function onEventTimeChange(evId, camId, value) {
+        const ev = events.find(e => e.id === evId);
+        if (!ev) return;
+        if (value) ev.times[camId] = value; else delete ev.times[camId];
+        renderCameraList();
+        updateCalculations();
+    }
+
+    function commitEventTime(evId, camId, el) {
+        if (el.value && el.value.replace(/\D/g, '').length > 0) {
+            el.value = normalizeTimeStr(el.value);
+        } else {
+            el.value = '';
+        }
+        onEventTimeChange(evId, camId, el.value);
+    }
+
+    function addEvent() {
+        events.push({ id: 'ev_' + Date.now(), label: `校正事件 ${events.length + 1}`, times: {} });
+        renderEventMatrix();
+    }
+
+    function removeEvent(id) {
+        events = events.filter(e => e.id !== id);
+        renderEventMatrix();
+        renderCameraList();
+        updateCalculations();
+    }
+
+    // ---------- 步驟三：換算查詢 ----------
+
+    function commitQueryTime(el) {
+        if (el.value) el.value = normalizeTimeStr(el.value);
+        updateCalculations();
+    }
+
+    function updateCalculations() {
+        const select = document.getElementById('query-cam-select');
+        const queryTimeInput = document.getElementById('query-time-input');
+        const grid = document.getElementById('result-grid');
+        if (!select || !queryTimeInput || !grid) return;
+
+        const srcId = select.value || (cameras[0] && cameras[0].id);
+        const queryTimeStr = queryTimeInput.value;
+        grid.innerHTML = '';
+        if (!srcId || !queryTimeStr) return;
+
+        const srcCam = cameras.find(c => c.id === srcId);
+        if (!srcCam) return;
+
+        const offsets = computeOffsetsFrom(srcId);
+        const querySec = timeToSeconds(queryTimeStr);
+
+        cameras.forEach(target => {
+            const card = document.createElement('div');
+            const isSelf = target.id === srcId;
+            card.className = `result-card ${isSelf ? 'active' : ''}`;
+
+            if (isSelf) {
+                const t = secondsToTime(querySec);
+                card.innerHTML = `
+                    <div class="result-name">
+                        <span>${escapeHtml(target.name)}</span>
+                        ${target.isBase ? '<small style="opacity:0.6;">(基準機)</small>' : ''}
+                    </div>
+                    <div class="result-time" onclick="copyText('${t}')" title="點擊複製時間">${t}</div>
+                    <div class="result-diff">目前觀看鏡頭</div>
+                `;
+            } else if (offsets[target.id] !== undefined) {
+                const diff = offsets[target.id];
+                const finalTimeStr = secondsToTime(querySec + diff);
+                let diffDesc;
+                if (diff > 0) diffDesc = `比 ${escapeHtml(srcCam.name)} 快 ${diff} 秒`;
+                else if (diff < 0) diffDesc = `比 ${escapeHtml(srcCam.name)} 慢 ${Math.abs(diff)} 秒`;
+                else diffDesc = '時間完全同步';
+                card.innerHTML = `
+                    <div class="result-name">
+                        <span>${escapeHtml(target.name)}</span>
+                        ${target.isBase ? '<small style="opacity:0.6;">(基準機)</small>' : ''}
+                    </div>
+                    <div class="result-time" onclick="copyText('${finalTimeStr}')" title="點擊複製時間">${finalTimeStr}</div>
+                    <div class="result-diff">${diffDesc}</div>
+                `;
+            } else {
+                card.innerHTML = `
+                    <div class="result-name"><span>${escapeHtml(target.name)}</span></div>
+                    <div class="result-time" style="color:var(--warn); font-size:1rem; cursor:default;">尚未校正</div>
+                    <div class="result-diff">跟「${escapeHtml(srcCam.name)}」還沒有共同的校正事件，回步驟 2 補一筆即可</div>
+                `;
+            }
+            grid.appendChild(card);
+        });
+    }
+
+    // ---------- 主題管理 ----------
+
+    function cycleTheme() {
+        if (themeSetting === 'auto') themeSetting = 'light';
+        else if (themeSetting === 'light') themeSetting = 'dark';
+        else themeSetting = 'auto';
+        applyTheme();
+    }
+
+    function getEffectiveTheme() {
+        if (themeSetting === 'auto') {
+            return (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+        }
+        return themeSetting;
+    }
+
+    function applyTheme() {
+        const effective = getEffectiveTheme();
+        document.documentElement.setAttribute('data-theme', effective);
+        const themeBtn = document.getElementById('theme-btn');
+        if (themeBtn) {
+            if (themeSetting === 'auto') {
+                themeBtn.innerHTML = `🌐 自動 (${effective === 'dark' ? '夜間' : '日間'})`;
+            } else if (themeSetting === 'light') {
+                themeBtn.innerHTML = '☀️ 日間模式';
+            } else {
+                themeBtn.innerHTML = '🌙 夜間模式';
+            }
+        }
+    }
+
+    window.onload = () => {
+        applyTheme();
+        renderCameraList();
+        renderEventMatrix();
+        updateSelectOptions();
+        updateCalculations();
+    };
+</script>
+
+</body>
+</html>
