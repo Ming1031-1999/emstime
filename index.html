@@ -188,7 +188,8 @@ function digits(raw) {
     return m ? m.slice(1).map(x => x.padStart(2, '0')).join('') : raw.replace(/\D/g, '').slice(0, 6);
 }
 const fmtDigits = d => [d.slice(0, 2), d.slice(2, 4), d.slice(4, 6)].filter(Boolean).join(':');
-const mask = raw => fmtDigits(digits(raw));
+// 改到一半的時間（例如 12::30）照原樣保留，不讓後面的數字往前遞補
+const mask = raw => /^\d{0,2}(:\d{0,2}){1,2}$/.test(raw) ? raw : fmtDigits(digits(raw));
 // 只有輸入完整且合理的時間才回傳秒數，否則 null
 function toSec(t) {
     const m = /^(\d\d):(\d\d):(\d\d)$/.exec(t || '');
@@ -206,14 +207,52 @@ function duration(s) {
     const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
     return [h && h + ' 小時', m && m + ' 分', (x || !s) && x + ' 秒'].filter(Boolean).join(' ');
 }
-// 打字時自動補冒號，游標留在原位，方便改中間的數字
+// 打字時自動補冒號；時、分、秒各自獨立，只刪改其中一段時其他段不動
 function maskInput(el) {
-    const before = el.value.slice(0, el.selectionStart).normalize('NFKC').replace(/\D/g, '').length;
-    const atEnd = el.selectionStart === el.value.length;
-    el.value = mask(el.value);
-    let pos = el.value.length;
-    if (!atEnd) { let seen = 0; for (pos = 0; pos < el.value.length && seen < before; pos++) if (el.value[pos] !== ':') seen++; }
+    const { value: prev, start, type } = el.beforeEdit || { value: '', start: 0, type: '' };
+    el.beforeEdit = null;
+    let v = el.value.normalize('NFKC'), c = el.selectionStart;
+    const s = type.startsWith('delete') ? c : Math.min(start, c);
+    const removed = prev.slice(s, prev.length - (v.length - c)), typed = v.slice(s, c);
+    const whole = removed === prev || typed.replace(/\D/g, '').length === 6 || /^\s*\d{1,2}:\d{1,2}:\d{1,2}\s*$/.test(typed);   // 整個重打，或貼上完整時間
+    if (whole) { v = typed; c = v.length; }
+    else if (removed.includes(':')) {
+        // 冒號不能刪：單獨刪到冒號時，改刪它旁邊的數字
+        if (removed === ':' && type === 'deleteContentBackward') { v = v.slice(0, Math.max(c - 1, 0)) + v.slice(c); c = Math.max(c - 1, 0); }
+        if (removed === ':' && type === 'deleteContentForward') v = v.slice(0, c) + v.slice(c + 1);
+        v = v.slice(0, c) + removed.replace(/[^:]/g, '') + v.slice(c);
+        if (removed === ':' && type === 'deleteContentForward') c++;
+    }
+    const parts = v.split(':').map(x => x.replace(/\D/g, ''));
+    if (whole || parts.length < 2 || parts.length > 3 || parts.some(x => x.length > 3)) {
+        const before = v.slice(0, c).replace(/\D/g, '').length, atEnd = c === v.length;
+        el.value = fmtDigits(digits(v));
+        let pos = el.value.length;
+        if (!atEnd) { let seen = 0; for (pos = 0; pos < el.value.length && seen < before; pos++) if (el.value[pos] !== ':') seen++; }
+        el.setSelectionRange(pos, pos);
+        return;
+    }
+    const head = v.slice(0, c).split(':');
+    let i = head.length - 1, k = head[i].replace(/\D/g, '').length;
+    if (parts[i].length > 2) {
+        if (k <= 2) parts[i] = parts[i].slice(0, k) + parts[i].slice(k + 1);   // 蓋掉游標後面那一碼
+        else {
+            const extra = parts[i][2];
+            parts[i] = parts[i].slice(0, 2);
+            k = 2;
+            if (i < 2) { i++; k = 1; parts[i] = extra + (parts[i] || '').slice(1); }   // 這段滿了，接著改下一段
+        }
+    }
+    while (parts.length && !parts[parts.length - 1]) parts.pop();
+    el.value = parts.join(':');
+    const pos = Math.min(parts.slice(0, i).reduce((n, x) => n + x.length + 1, 0) + k, el.value.length);
     el.setSelectionRange(pos, pos);
+}
+// 點到時、分、秒哪一段，就只選取那一段
+function selectSegment(el) {
+    if (el.selectionStart !== el.selectionEnd) return;
+    const a = el.value.lastIndexOf(':', el.selectionStart - 1) + 1, b = el.value.indexOf(':', el.selectionStart);
+    el.setSelectionRange(el.selectionStart ? a : 0, b < 0 ? el.value.length : b);
 }
 // 打到一半不警告；離開欄位或 6 碼打完仍不合理才標紅
 function markBad(el, done) {
@@ -463,10 +502,14 @@ function handleInput(el) {
 document.addEventListener('input', e => { if (!e.isComposing && e.target.type === 'text') handleInput(e.target); });
 document.addEventListener('compositionend', e => { if (e.target.type === 'text') handleInput(e.target); });
 document.addEventListener('focusout', e => { if (e.target.classList.contains('time')) markBad(e.target, true); });
-// 點進換算欄位就全選，直接打新的時間
-let justFocused = null;
-document.addEventListener('focusin', e => { justFocused = e.target.dataset.q ? e.target : null; });
-document.addEventListener('click', e => { if (justFocused && e.target === justFocused) e.target.select(); justFocused = null; });
+document.addEventListener('beforeinput', e => {
+    const el = e.target;
+    if (!el.classList.contains('time')) return;
+    // 輸入法組字期間只記第一次，才知道組字前的內容
+    if (e.isComposing && el.beforeEdit) return;
+    el.beforeEdit = { value: el.value, start: el.selectionStart, type: e.inputType || '' };
+});
+document.addEventListener('click', e => { if (e.target.classList.contains('time')) selectSegment(e.target); });
 // Enter 跳到下一格
 document.addEventListener('keydown', e => {
     if (e.key !== 'Enter' || e.isComposing || !e.target.dataset.ev) return;
